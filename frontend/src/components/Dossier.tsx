@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type Report, STATUS, STATUSES } from "../lib/chain";
+import { type Report, STATUSES } from "../lib/chain";
 import type { Advisory, ReportContent } from "../lib/dossier";
 import { same } from "../lib/format";
 import { readFromIpfs } from "../lib/ipfs";
@@ -14,6 +14,9 @@ export function Dossier({ report }: { report: Report }) {
   const isOwner = same(report.owner, account);
   const isReporter = same(report.reporter, account);
   const isOpen = report.owner !== null;
+  // Un rapport fusionné est rechiffré par le CERT, pour lui seul : le chercheur garde ses rapports d'origine.
+  const isMerger = report.parents.length > 0;
+  const canRead = isOwner || (isReporter && !isMerger);
 
   const decrypt = () =>
     perform({ pending: "Déchiffrement…", done: "Rapport déchiffré." }, async () => setContent((await readReport(report)).content));
@@ -50,7 +53,7 @@ export function Dossier({ report }: { report: Report }) {
             <li className="current">{report.owner === null ? `Clos : ${STATUSES[report.status].toLowerCase()}` : `${nameOf(report.owner)}, détenteur actuel`}</li>
           </ol>
 
-          {(isOwner || isReporter) && (
+          {canRead && (
             <>
               <h3>Contenu confidentiel</h3>
               {content === null
@@ -70,11 +73,15 @@ export function Dossier({ report }: { report: Report }) {
         </div>
 
         {isOwner && <Actions report={report} />}
-        {!isOwner && isReporter && isOpen && report.embargoUntil <= now && (
+        {isReporter && isOpen && report.embargoUntil <= now && (
           <div className="actions"><DiscloseAction report={report} /></div>
         )}
-        {!isOwner && !isReporter && isOpen && report.status <= STATUS.Triaged && (
-          <p className="muted aside">Le contenu est chiffré : seuls le chercheur et le détenteur peuvent le lire.</p>
+        {!canRead && isOpen && (
+          <p className="muted aside">
+            {isMerger
+              ? "Le contenu est chiffré : seul le détenteur peut lire un rapport fusionné."
+              : "Le contenu est chiffré : seuls le chercheur et le détenteur peuvent le lire."}
+          </p>
         )}
       </div>
     </section>

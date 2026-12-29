@@ -1,7 +1,7 @@
 import { formatEther, id, isAddress, parseEther } from "ethers";
 import type { FormEvent } from "react";
-import { CERT_ROLE, SEVERITIES, VENDOR_ROLE } from "../lib/chain";
-import { formatEth, shortAddress } from "../lib/format";
+import { CERT_ROLE, MAX_TEXT_BYTES, SEVERITIES, VENDOR_ROLE } from "../lib/chain";
+import { formatEth, requireText, shortAddress } from "../lib/format";
 import { useEmbargo } from "../state";
 import { Field } from "./ui";
 
@@ -57,7 +57,7 @@ function BountyForm({ grid }: { grid: bigint[] }) {
       <p className="muted">Montants en ETH, visibles par tous. Une offre déjà reçue garde la prime affichée à sa création.</p>
       <div className="grid-4">
         {SEVERITIES.map((label, i) => (
-          <Field key={label} label={label}><input name={`level-${i}`} inputMode="decimal" defaultValue={formatEther(grid[i]).replace(".", ",")} required /></Field>
+          <Field key={label} label={label}><input name={`level-${i}`} inputMode="decimal" pattern="\d+([.,]\d{1,18})?" title="Un montant en ETH, par exemple 0,05" defaultValue={formatEther(grid[i]).replace(".", ",")} required /></Field>
         ))}
       </div>
       <button className="primary" disabled={busy}>Mettre à jour la grille</button>
@@ -75,7 +75,7 @@ function RegisterForm() {
     const address = String(form.get("address")).trim();
     void perform({ pending: "Enregistrement…", done: `${name} est maintenant vérifié.` }, async () => {
       if (!isAddress(address)) throw new Error("Cette adresse Ethereum n'est pas valide.");
-      await send("registerOrganization", [address, id(String(form.get("role"))), name]);
+      await send("registerOrganization", [address, id(String(form.get("role"))), requireText("Nom", name, MAX_TEXT_BYTES)]);
       element.reset();
     });
   };

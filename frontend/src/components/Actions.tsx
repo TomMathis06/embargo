@@ -1,8 +1,8 @@
 import { type FormEvent, useState } from "react";
-import { type Report, SEVERITIES, STATUS } from "../lib/chain";
+import { MAX_TEXT_BYTES, type Report, SEVERITIES, STATUS } from "../lib/chain";
 import { type Advisory, sealDossier } from "../lib/dossier";
-import { formatEth, same } from "../lib/format";
-import { addToIpfs } from "../lib/ipfs";
+import { formatEth, requireText, same } from "../lib/format";
+import { addToIpfs, computeCid } from "../lib/ipfs";
 import { useEmbargo } from "../state";
 import { Field } from "./ui";
 
@@ -34,8 +34,7 @@ export function Actions({ report }: { report: Report }) {
     <div className="actions">
       {isCert && !triaged && <Triage report={report} />}
       {locked && <p className="muted">La transmission, la fusion et la clôture seront possibles à la fin du verrou.</p>}
-      {!locked && (!isCert || triaged) && <Transfer report={report} />}
-      {!locked && isCert && !triaged && <Transfer report={report} />}
+      {!locked && <Transfer report={report} />}
       {!locked && isCert && triaged && <Swap report={report} />}
       {!locked && isCert && triaged && report.severity < 3 && <Chain report={report} />}
       {!locked && me?.isVendor && <CloseAction report={report} />}
@@ -157,11 +156,12 @@ function Chain({ report }: { report: Report }) {
   const merge = (event: FormEvent) => {
     event.preventDefault();
     void perform({ pending: "Fusion des rapports…", done: `Une faille ${target} remplace ${needed} rapports.` }, async () => {
+      const title = requireText("Nom de code", name, MAX_TEXT_BYTES);
       const contents = [];
       for (const part of parts) contents.push({ part, content: (await readReport(part)).content });
       const { publicKey } = await readingKey();
       const dossier = sealDossier(
-        { name, type: SEVERITIES[report.severity + 1], product: report.product, summary: `Fusion des rapports ${parts.map((part) => part.id).join(", ")}` },
+        { name: title, type: SEVERITIES[report.severity + 1], product: report.product, summary: `Fusion des rapports ${parts.map((part) => part.id).join(", ")}` },
         {
           weakness: contents.map(({ content }) => content.weakness).join(" + "),
           details: [analysis, ...contents.map(({ part, content }) => `Rapport n° ${part.id}, ${part.name}\n${content.details}`)].join("\n\n"),
@@ -170,7 +170,7 @@ function Chain({ report }: { report: Report }) {
         publicKey,
       );
       const cid = await addToIpfs(dossier);
-      await send("chainReports", [parts.map((part) => part.id), name, cid]);
+      await send("chainReports", [parts.map((part) => part.id), title, cid]);
     });
   };
   return (
@@ -191,14 +191,17 @@ function Chain({ report }: { report: Report }) {
 /** Avis public, commun à la correction par l'éditeur et à la publication par le chercheur. */
 function AdvisoryForm(props: { report: Report; heading: string; hint: string; method: string; submit: string; done: string }) {
   const { report, heading, hint, method, submit, done } = props;
-  const { busy, perform, send } = useEmbargo();
+  const { busy, perform, simulate, send } = useEmbargo();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const publish = (event: FormEvent) => {
     event.preventDefault();
     void perform({ pending: "Publication de l'avis…", done }, async () => {
       const advisory: Advisory = { format: "embargo-advisory/1", name: report.name, product: report.product, title, body };
-      await send(method, [report.id, await addToIpfs(JSON.stringify(advisory))]);
+      const document = JSON.stringify(advisory);
+      // L'avis est en clair : on s'assure que le contrat accepte la clôture avant de le publier sur IPFS.
+      await simulate(method, [report.id, computeCid(document)]);
+      await send(method, [report.id, await addToIpfs(document)]);
     });
   };
   return (

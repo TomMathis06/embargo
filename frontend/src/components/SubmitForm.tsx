@@ -1,11 +1,21 @@
 import { hexlify, randomBytes } from "ethers";
-import { type ChangeEvent, type FormEvent, useEffect, useState } from "react";
-import { MAX_COMMIT_AGE, MIN_COMMIT_AGE, SEVERITIES } from "../lib/chain";
+import { type FormEvent, useEffect, useState } from "react";
+import { MAX_COMMIT_AGE, MAX_TEXT_BYTES, MIN_COMMIT_AGE, SEVERITIES } from "../lib/chain";
 import { toBase64 } from "../lib/bytes";
 import { type ReportContent, sealDossier } from "../lib/dossier";
+import { requireText } from "../lib/format";
 import { addToIpfs, computeCid } from "../lib/ipfs";
 import { useEmbargo } from "../state";
 import { Field, Wait } from "./ui";
+
+/** Deux encodages base64 successifs multiplient la taille par 16/9 : au-delà, le dossier dépasserait 1 Mio. */
+const MAX_ATTACHMENT_BYTES = 550_000;
+
+async function readAttachment(file: FormDataEntryValue | null): Promise<ReportContent["attachment"]> {
+  if (!(file instanceof File) || file.size === 0) return undefined;
+  if (file.size > MAX_ATTACHMENT_BYTES) throw new Error("La pièce jointe dépasse 550 Ko.");
+  return { name: file.name, type: file.type, data: toBase64(new Uint8Array(await file.arrayBuffer())) };
+}
 
 /** Dépôt engagé mais pas encore révélé. Conservé dans le navigateur entre les deux étapes. */
 interface Pending {
@@ -30,19 +40,20 @@ export function SubmitForm({ onDone }: { onDone: () => void }) {
   const { account, config, registry, busy, connect, now, perform, send, readingKey, cooldownEndsAt } = useEmbargo();
   const storageKey = `embargo:pending:${config.registry}:${account}`;
   const [pending, setPending] = useState<Pending | null>(null);
-  const [committedAt, setCommittedAt] = useState(0);
-  const [attachment, setAttachment] = useState<ReportContent["attachment"]>();
+  // null : lecture en cours ; 0 : la blockchain ne connaît pas cet engagement.
+  const [committedAt, setCommittedAt] = useState<number | null>(null);
 
   useEffect(() => {
     setPending(account === null ? null : loadPending(storageKey));
   }, [account, storageKey]);
 
   useEffect(() => {
+    setCommittedAt(null);
     if (pending === null || account === null) return;
     void (async () => {
       const commitment = await registry.computeCommitment(account, pending.cid, pending.salt);
       setCommittedAt(Number(await registry.commitments(commitment)));
-    })().catch(() => setCommittedAt(0));
+    })().catch(() => setCommittedAt(null));
   }, [pending, account, registry]);
 
   if (account === null) {
@@ -58,14 +69,6 @@ export function SubmitForm({ onDone }: { onDone: () => void }) {
   const forget = () => {
     localStorage.removeItem(storageKey);
     setPending(null);
-    setCommittedAt(0);
-  };
-
-  const attach = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    setAttachment(file === undefined
-      ? undefined
-      : { name: file.name, type: file.type, data: toBase64(new Uint8Array(await file.arrayBuffer())) });
   };
 
   const commit = (event: FormEvent<HTMLFormElement>) => {
@@ -74,7 +77,11 @@ export function SubmitForm({ onDone }: { onDone: () => void }) {
     const text = (key: string) => String(form.get(key)).trim();
     void perform({ pending: "Chiffrement et engagement…", done: "Engagement daté sur la blockchain." }, async () => {
       const severity = Number(form.get("severity"));
-      const metadata = { name: text("name"), type: SEVERITIES[severity], product: text("product"), summary: text("summary") };
+      // Vérifié avant l'engagement : ensuite, le contrat refuserait le dépôt et l'antériorité serait perdue.
+      const name = requireText("Nom de code", text("name"), MAX_TEXT_BYTES);
+      const product = requireText("Produit concerné", text("product"), MAX_TEXT_BYTES);
+      const attachment = await readAttachment(form.get("attachment"));
+      const metadata = { name, type: SEVERITIES[severity], product, summary: text("summary") };
       const { publicKey } = await readingKey();
       const dossier = sealDossier(metadata, { weakness: text("weakness"), details: text("details"), steps: text("steps"), attachment }, publicKey);
       const next: Pending = {
@@ -105,8 +112,17 @@ export function SubmitForm({ onDone }: { onDone: () => void }) {
   };
 
   if (pending !== null) {
-    const readyAt = Math.max(committedAt + MIN_COMMIT_AGE, cooldownEndsAt);
-    const expired = committedAt !== 0 && now > committedAt + MAX_COMMIT_AGE;
+    if (committedAt === 0) {
+      return (
+        <section className="narrow">
+          <h1>Engagement introuvable</h1>
+          <p>La blockchain ne connaît pas l'engagement de « {pending.name} ». Elle a sans doute été redémarrée. Recommencez le dépôt.</p>
+          <button className="primary" onClick={forget} disabled={busy}>Recommencer</button>
+        </section>
+      );
+    }
+    const readyAt = committedAt === null ? 0 : Math.max(committedAt + MIN_COMMIT_AGE, cooldownEndsAt);
+    const expired = committedAt !== null && now > committedAt + MAX_COMMIT_AGE;
     return (
       <section className="narrow">
         <h1>Terminer le dépôt</h1>
@@ -116,11 +132,11 @@ export function SubmitForm({ onDone }: { onDone: () => void }) {
         </p>
         {expired && <p className="wait">L'engagement a expiré. Abandonnez-le et recommencez.</p>}
         <div className="row">
-          <button className="primary" onClick={() => void reveal(pending)} disabled={busy || expired || committedAt === 0 || now < readyAt}>
+          <button className="primary" onClick={() => void reveal(pending)} disabled={busy || expired || committedAt === null || now < readyAt}>
             Déposer le rapport
           </button>
           <button onClick={forget} disabled={busy}>Abandonner</button>
-          <Wait until={committedAt === 0 ? 0 : readyAt}>Possible dans</Wait>
+          <Wait until={readyAt}>Possible dans</Wait>
         </div>
       </section>
     );
@@ -146,7 +162,7 @@ export function SubmitForm({ onDone }: { onDone: () => void }) {
         <Field label="Type de faiblesse"><input name="weakness" placeholder="CWE-89, injection SQL" required /></Field>
         <Field label="Description"><textarea name="details" rows={5} required /></Field>
         <Field label="Étapes de reproduction"><textarea name="steps" rows={4} /></Field>
-        <Field label="Pièce jointe" hint="Facultative, 700 Ko au plus."><input type="file" onChange={(event) => void attach(event)} /></Field>
+        <Field label="Pièce jointe" hint="Facultative, 550 Ko au plus."><input name="attachment" type="file" /></Field>
       </fieldset>
       <button className="primary" disabled={busy}>Engager le rapport</button>
     </form>

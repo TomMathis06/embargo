@@ -44,6 +44,8 @@ interface Embargo extends Snapshot {
   connect: () => Promise<void>;
   /** Exécute une action en affichant sa progression ; renvoie true si elle a abouti. */
   perform: (labels: { pending: string; done: string }, action: () => Promise<void>) => Promise<boolean>;
+  /** Vérifie gratuitement que le contrat accepterait l'action, sans rien envoyer. */
+  simulate: (method: string, args: unknown[], value?: bigint) => Promise<void>;
   /** Simule puis envoie une transaction signée par le wallet, et attend sa confirmation. */
   send: (method: string, args: unknown[], value?: bigint) => Promise<void>;
   nameOf: (address: string) => string;
@@ -59,6 +61,15 @@ export function useEmbargo(): Embargo {
   const value = useContext(EmbargoContext);
   if (value === null) throw new Error("useEmbargo doit être utilisé dans EmbargoProvider.");
   return value;
+}
+
+/** En local, un bloc n'est produit qu'à chaque transaction : seul « pending » donne l'heure actuelle. */
+const timeTag = (config: AppConfig) => (config.chainId === LOCAL_CHAIN_ID ? "pending" : "latest");
+
+/** Heure de la blockchain. Requête directe : ethers ne sait pas lire un bloc « pending », encore sans numéro. */
+async function readTime(provider: JsonRpcProvider, config: AppConfig): Promise<number> {
+  const block = (await provider.send("eth_getBlockByNumber", [timeTag(config), false])) as { timestamp: string };
+  return Number(block.timestamp);
 }
 
 async function readSnapshot(registry: Contract, account: string | null): Promise<Snapshot> {
@@ -101,15 +112,15 @@ export function EmbargoProvider({ children }: { children: ReactNode }) {
   const reader = useMemo(() => (config === null ? null : createReader(config)), [config]);
 
   const refresh = useCallback(async () => {
-    if (reader === null) return;
+    if (config === null || reader === null) return;
     const reading = current.current;
-    const [next, block] = await Promise.all([readSnapshot(reader.registry, reading), reader.provider.getBlock("latest")]);
+    const [next, time] = await Promise.all([readSnapshot(reader.registry, reading), readTime(reader.provider, config)]);
     // Le compte a changé pendant la lecture : ces données ne sont plus les bonnes.
     if (reading !== current.current) return;
     setSnapshot(next);
     // Les règles s'appliquent à l'heure de la blockchain, qui peut avancer sur celle du poste.
-    if (block !== null) setOffset(Math.max(0, block.timestamp - Date.now() / 1000));
-  }, [reader]);
+    setOffset(Math.max(0, time - Date.now() / 1000));
+  }, [config, reader]);
 
   useEffect(() => {
     let active = true;
@@ -209,13 +220,19 @@ export function EmbargoProvider({ children }: { children: ReactNode }) {
     return new BrowserProvider(wallet, config.chainId).getSigner(account);
   };
 
-  const send: Embargo["send"] = async (method, args, value = 0n) => {
-    const transaction = { to: config.registry, data: registryInterface.encodeFunctionData(method, args), value };
+  const encode = (method: string, args: unknown[], value: bigint) =>
+    ({ to: config.registry, data: registryInterface.encodeFunctionData(method, args), value });
+
+  const simulate: Embargo["simulate"] = async (method, args, value = 0n) => {
     const from = await signer();
+    await reader.provider.call({ ...encode(method, args, value), from: from.address, blockTag: timeTag(config) });
+  };
+
+  const send: Embargo["send"] = async (method, args, value = 0n) => {
     // Simulation gratuite : un refus du contrat est expliqué avant de demander une signature.
-    // En local, un bloc n'est produit qu'à chaque transaction : « pending » donne l'heure actuelle.
-    const blockTag = config.chainId === LOCAL_CHAIN_ID ? "pending" : "latest";
-    await reader.provider.call({ ...transaction, from: from.address, blockTag });
+    await simulate(method, args, value);
+    const from = await signer();
+    const transaction = encode(method, args, value);
     const sent = await withAccess(requireWallet(), chainId, () => from.sendTransaction(transaction));
     const receipt = await reader.provider.waitForTransaction(sent.hash, 1);
     if (receipt?.status !== 1) throw new Error("La transaction a été refusée par la blockchain.");
@@ -273,6 +290,7 @@ export function EmbargoProvider({ children }: { children: ReactNode }) {
     dismissNotice: () => setNotice(null),
     connect,
     perform,
+    simulate,
     send,
     nameOf: (address) =>
       snapshot.organizations.find((org) => same(org.account, address))?.name ?? `Chercheur ${shortAddress(address)}`,

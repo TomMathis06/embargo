@@ -32,7 +32,7 @@ const messages: Record<string, (args: readonly unknown[]) => string> = {
   EmbargoNotOver: ([at]) => `L'embargo court jusqu'à ${date(at)}.`,
   NothingToWithdraw: () => "Aucune prime à retirer.",
   RoleConflict: () => "Une organisation ne peut pas être à la fois CERT et éditeur.",
-  InvalidText: () => "Un texte est vide ou dépasse 64 caractères.",
+  InvalidText: () => "Un texte est vide ou dépasse 64 octets. Une lettre accentuée compte double.",
   AccessControlUnauthorizedAccount: () => "Votre compte n'a pas le rôle nécessaire pour cette action.",
   NotReportOwner: ([id]) => `Vous ne détenez pas le rapport n° ${id}.`,
 };

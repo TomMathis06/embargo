@@ -52,7 +52,7 @@ export function Ledger() {
                     <td>{report.owner === null ? "Aucun" : nameOf(report.owner)}</td>
                     <td><Moment at={report.committedAt} /></td>
                   </tr>
-                  {openId === report.id && <tr className="expanded"><td colSpan={6}><Dossier report={report} /></td></tr>}
+                  {openId === report.id && <tr className="expanded"><td colSpan={6}><Dossier key={account} report={report} /></td></tr>}
                 </Fragment>
               ))}
             </tbody>
