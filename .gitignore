@@ -1,0 +1,13 @@
+node_modules/
+artifacts/
+cache/
+coverage/
+dist/
+blockchain/types/
+
+# Écrit par le script de déploiement, propre à chaque poste
+frontend/public/config.json
+
+# Secrets : jamais dans Git
+.env
+.env.*
