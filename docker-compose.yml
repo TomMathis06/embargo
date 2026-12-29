@@ -1,0 +1,46 @@
+# Démonstration complète en local : blockchain, déploiement, nœud IPFS et front.
+# Les ports ne sont ouverts que sur ce poste (127.0.0.1).
+services:
+  chain:
+    build: ./blockchain
+    ports:
+      - "127.0.0.1:8545:8545"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8545',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_chainId',params:[]})}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  # S'exécute une fois : déploie le contrat, crée les organisations de démonstration, puis s'arrête.
+  deploy:
+    build: ./blockchain
+    command: ["npm", "run", "deploy:local"]
+    environment:
+      LOCAL_RPC_URL: http://chain:8545
+      CONFIG_PATH: /config/config.json
+    volumes:
+      - config:/config
+    depends_on:
+      chain:
+        condition: service_healthy
+
+  ipfs:
+    image: ipfs/kubo:release
+    volumes:
+      - ipfs:/data/ipfs
+
+  front:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:3000:80"
+    volumes:
+      - config:/usr/share/nginx/config:ro
+    depends_on:
+      deploy:
+        condition: service_completed_successfully
+      ipfs:
+        condition: service_started
+
+volumes:
+  config:
+  ipfs:
