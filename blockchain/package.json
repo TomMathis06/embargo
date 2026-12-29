@@ -1,0 +1,26 @@
+{
+  "name": "embargo-blockchain",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "hardhat build",
+    "test": "hardhat test mocha",
+    "coverage": "hardhat test mocha --coverage",
+    "gas": "hardhat test mocha --gas-stats",
+    "typecheck": "tsc --noEmit",
+    "node": "hardhat node",
+    "deploy:local": "hardhat run scripts/deploy.ts --network localhost && hardhat run scripts/seed.ts --network localhost"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.6.1"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^4.0.0",
+    "@types/chai": "^5.2.3",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.8",
+    "hardhat": "^3.25.0",
+    "typescript": "^7.1.2"
+  }
+}
