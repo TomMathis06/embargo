@@ -98,12 +98,12 @@ comptes de démonstration cochés et acceptez.
 
 ```bash
 cd blockchain
-npm test            # 106 tests
+npm test            # 107 tests
 npm run coverage    # rapport dans coverage/html
 npm run gas         # coût de chaque fonction
 
 cd ../frontend
-npm test            # chiffrement, calcul du CID et autorisation du wallet
+npm test            # chiffrement, calcul du CID, autorisation du wallet et textes
 ```
 
 ## Organisation du dépôt

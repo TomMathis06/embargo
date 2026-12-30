@@ -609,6 +609,8 @@ contract EmbargoRegistry is ERC721, AccessControl, ReentrancyGuard {
         Report storage report = _reports[tokenId];
         report.status = status;
         if (bytes(advisoryCid).length != 0) report.advisoryHash = advisoryCid;
+        // Une fois le token brûlé, plus rien d'autre n'indiquerait qui a clos le rapport.
+        report.previousOwners.push(ownerOf(tokenId));
         _burn(tokenId);
         emit ReportClosed(tokenId, status, advisoryCid);
     }

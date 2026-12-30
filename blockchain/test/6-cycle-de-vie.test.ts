@@ -76,7 +76,7 @@ describe("6. Cycle de vie : triage, rejet, correction, divulgation", function ()
 
   describe("Correction par l'éditeur", function () {
     it("clôt le rapport, publie l'avis et garde l'historique lisible", async function () {
-      const { registry, certA, vendor, triaged, transfer, wait } = await loadFixture(deploy);
+      const { registry, alice, certA, vendor, triaged, transfer, wait } = await loadFixture(deploy);
       const tokenId = await triaged(certA, SEVERITY.High);
       await transfer(tokenId, certA, vendor);
       await wait();
@@ -85,7 +85,7 @@ describe("6. Cycle de vie : triage, rejet, correction, divulgation", function ()
         .to.emit(registry, "ReportClosed").withArgs(tokenId, STATUS.Fixed, advisory);
       const report = await registry.getReport(tokenId);
       expect(report.data.advisoryHash).to.equal(advisory);
-      expect(report.data.previousOwners.length).to.equal(2);
+      expect([...report.data.previousOwners]).to.deep.equal([alice.address, certA.address, vendor.address]);
       expect(await registry.balanceOf(vendor.address)).to.equal(0n);
     });
 
@@ -156,5 +156,33 @@ describe("6. Cycle de vie : triage, rejet, correction, divulgation", function ()
       await time.setNextBlockTimestamp(deadline);
       await registry.connect(alice).disclose(3, fakeCid());
     });
+  });
+
+  it("garde le dernier détenteur dans l'historique, quelle que soit la sortie", async function () {
+    const { registry, alice, certA, certB, vendor, submit, triaged, transfer, wait } = await loadFixture(deploy);
+    const owners = async (tokenId: bigint) => [...(await registry.getReport(tokenId)).data.previousOwners];
+
+    const dismissed = await submit(alice);
+    await registry.connect(alice).dismiss(dismissed);
+    expect(await owners(dismissed)).to.deep.equal([alice.address]);
+
+    const a = await triaged(certA, SEVERITY.High);
+    const b = await triaged(certA, SEVERITY.High);
+    await wait();
+    await registry.connect(certA).chainReports([a, b], "Chaîne", fakeCid());
+    expect(await owners(a)).to.deep.equal([alice.address, certA.address]);
+    expect(await owners(b)).to.deep.equal([alice.address, certA.address]);
+
+    const merged = await registry.reportCount();
+    expect(await owners(merged)).to.deep.equal([]);
+    await transfer(merged, certA, vendor);
+    await wait();
+    await registry.connect(vendor).closeAsFixed(merged, fakeCid());
+    expect(await owners(merged)).to.deep.equal([certA.address, vendor.address]);
+
+    const disclosed = await triaged(certB, SEVERITY.Low);
+    await time.increase(90 * DAY);
+    await registry.connect(alice).disclose(disclosed, fakeCid());
+    expect(await owners(disclosed)).to.deep.equal([alice.address, certB.address]);
   });
 });
