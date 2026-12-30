@@ -73,7 +73,7 @@ export function Desk({ onSubmit }: { onSubmit: () => void }) {
         </section>
       )}
 
-      {selected !== undefined && <Dossier key={selected.id} report={selected} />}
+      {selected !== undefined && <Dossier key={`${account}-${selected.id}`} report={selected} />}
 
       {held.length === 0 && incoming.length === 0 && (
         <section className="blank">

@@ -10,6 +10,7 @@ export interface AppConfig {
 
 export const LOCAL_CHAIN_ID = 31337;
 export const MAX_OPEN_REPORTS = 4;
+export const MAX_TEXT_BYTES = 64;
 export const MIN_COMMIT_AGE = 60;
 export const MAX_COMMIT_AGE = 7 * 24 * 3600;
 
