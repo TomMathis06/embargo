@@ -4,7 +4,7 @@ Registre décentralisé de signalement de vulnérabilités (projet 5BLOC).
 
 Un chercheur en sécurité dépose un rapport de faille sous forme de token ERC-721. Le rapport passe
 ensuite à un CERT, qui le trie, puis à l'éditeur, qui paie la prime et corrige. La blockchain prouve
-qui a trouvé quoi, quand, et par quelles mains le rapport est passé. Son contenu est chiffré dans le
+qui a signalé quoi, quand, et par quelles mains le rapport est passé. Son contenu est chiffré dans le
 navigateur et stocké sur IPFS.
 
 | Contrainte du sujet | Réalisation | Où la trouver |
@@ -17,7 +17,7 @@ navigateur et stocké sur IPFS.
 | Lock | 10 minutes après chaque acquisition | `_requireMovable` |
 | IPFS | Dossier chiffré, CID recalculé par le navigateur | `frontend/src/lib` |
 | Métadonnées imposées | JSON produit par le contrat | `ReportRenderer.sol`, `tokenURI` |
-| Tests Hardhat | 106 tests | `blockchain/test` |
+| Tests Hardhat | 107 tests | `blockchain/test` |
 
 ## Équipe
 
