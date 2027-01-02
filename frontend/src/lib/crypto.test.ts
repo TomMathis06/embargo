@@ -56,6 +56,7 @@ describe("chiffrement du document", () => {
   it("refuse un fichier qui n'est pas un dossier", () => {
     expect(() => parseDossier("pas du JSON")).toThrow(/n'est pas un dossier/);
     expect(() => parseDossier('{"format":"autre"}')).toThrow(/n'est pas un dossier/);
+    expect(() => parseDossier("null")).toThrow(/n'est pas un dossier/);
   });
 });
 
