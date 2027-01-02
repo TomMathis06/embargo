@@ -21,7 +21,16 @@ export default defineConfig({
             request.removeHeader("referer");
           }),
       },
-      "/ipfs/": { target: ipfsGateway, changeOrigin: true },
+      "/ipfs/": {
+        target: ipfsGateway,
+        changeOrigin: true,
+        // Comme nginx : un document venu d'IPFS ne doit exécuter aucun script.
+        configure: (proxy) =>
+          proxy.on("proxyRes", (response) => {
+            response.headers["content-security-policy"] = "default-src 'none'; sandbox";
+            response.headers["x-content-type-options"] = "nosniff";
+          }),
+      },
     },
   },
 });

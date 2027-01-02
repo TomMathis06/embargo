@@ -45,7 +45,7 @@ export function parseDossier(text: string): Dossier {
   } catch {
     throw new Error("Ce document IPFS n'est pas un dossier Embargo.");
   }
-  if (dossier.format !== "embargo/1") throw new Error("Ce document IPFS n'est pas un dossier Embargo.");
+  if (dossier?.format !== "embargo/1") throw new Error("Ce document IPFS n'est pas un dossier Embargo.");
   return dossier;
 }
 
